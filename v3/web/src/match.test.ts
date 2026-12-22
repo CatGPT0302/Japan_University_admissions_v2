@@ -5,7 +5,7 @@ import type { English, Fact, Profile, Program, ProgramFacts, Unit, University } 
 const fact = <T,>(value: T, status: Fact<T>['status'] = 'confirmed'): Fact<T> => ({ value, status, page: 1, quote: '原文' })
 
 const profile = (p: Partial<Profile> = {}): Profile => ({
-  residence: 'japan', ejuSession: '2026-1', ejuLanguage: 'ja', mathCourse: 1,
+  residence: 'japan', ejuSession: '2026-1', ejuLanguage: 'ja', mathCourse: 1, writing: null, jlptN1: null,
   subjects: { japanese: 300, general: 150, math: 120 },
   english: [{ test: 'TOEIC L&R', score: 700, date: '2026-05-01' }],
   ...p,
@@ -79,7 +79,61 @@ describe('EJU', () => {
   })
 })
 
+describe('EJU minimums that go beyond one subject', () => {
+  const status = (rule: object, p: Partial<Profile>) => match(profile(p), program({ eju: eju(rule) })).status
+
+  it('counts the writing score only when the source does', () => {
+    const rule = (excludes_writing: boolean) => ({ required: [{ subject: 'japanese', min: 270, excludes_writing }] })
+    const p = { subjects: { japanese: 240 } }
+    expect(status(rule(false), { ...p, writing: 30 })).toBe('eligible')
+    expect(status(rule(true), { ...p, writing: 30 })).toBe('ineligible')
+    expect(status(rule(false), p)).toBe('confirm') // 240 + up to 50 could reach 270
+    expect(status(rule(false), { subjects: { japanese: 219 } })).toBe('ineligible') // it cannot
+  })
+
+  it('adds up the total with the best optional subject', () => {
+    const rule = {
+      required: [{ subject: 'japanese' }], combined_min: { min: 550, includes_writing: true },
+      choose: [{ n: 1, from: [{ subject: 'general' }, { subject: 'math', course: [1] }] }],
+    }
+    expect(status(rule, { subjects: { japanese: 350, general: 120, math: 165 }, writing: 35 })).toBe('eligible')
+    expect(status(rule, { subjects: { japanese: 350, general: 120, math: 164 }, writing: 35 })).toBe('ineligible')
+    expect(status(rule, { subjects: { japanese: 350, general: null }, writing: 35 })).toBe('confirm')
+    expect(status(rule, { subjects: { japanese: 390 }, writing: 50 })).toBe('ineligible') // no optional subject at all
+  })
+
+  it('accepts any one of several sets', () => {
+    const rule = { one_of: [[{ subject: 'general', min: 110 }, { subject: 'math', course: [1], min: 100 }], [{ subject: 'math', course: [2], min: 110 }]] }
+    expect(status(rule, { subjects: { general: 110, math: 100 } })).toBe('eligible')
+    expect(status(rule, { subjects: { math: 110 }, mathCourse: 2 })).toBe('eligible')
+    expect(status(rule, { subjects: { math: 180 }, mathCourse: 1 })).toBe('ineligible')
+    expect(status(rule, { subjects: { math: null }, mathCourse: 2 })).toBe('confirm')
+  })
+
+  it('lets JLPT stand in for EJU when the source says so', () => {
+    const rule = (passed: boolean) => ({ required: [{ subject: 'japanese', min: 270 }], or_jlpt: { level: 'N1', passed } })
+    expect(status(rule(true), { subjects: {}, jlptN1: 'passed' })).toBe('eligible')
+    expect(status(rule(true), { subjects: {}, jlptN1: 'taken' })).toBe('ineligible')
+    expect(status(rule(false), { subjects: {}, jlptN1: 'taken' })).toBe('eligible')
+    expect(status({ required: [{ subject: 'japanese' }] }, { subjects: {}, jlptN1: 'passed' })).toBe('ineligible')
+  })
+
+  it('does not guess the language when the source is silent', () => {
+    const rule = { language: null, required: [{ subject: 'japanese' }] }
+    expect(status(rule, {})).toBe('eligible')
+    expect(status(rule, { ejuLanguage: 'en' })).toBe('confirm')
+  })
+})
+
 describe('English', () => {
+  it('a test that needs a second one is never enough by itself', () => {
+    const rule: English = { any_of: [{ test: 'TOEIC L&R', min: null, also: 'TOEIC S&W' }, { test: 'IELTS', min: null }] }
+    const toeic = { test: 'TOEIC L&R', score: 900, date: '2026-01-01' }
+    expect(checkEnglish(rule, [toeic])?.kind).toBe('confirm')
+    expect(checkEnglish(rule, [toeic, { test: 'IELTS', score: 5, date: '2026-01-01' }])).toBeNull()
+  })
+
+
   const toefl: English = {
     any_of: [
       { test: 'TOEFL iBT', taken_on_or_before: '2026-01-20', min: 45 },
@@ -158,5 +212,13 @@ describe('clashes', () => {
 
   it('reports departments of one faculty once, not also as a same-day clash', () => {
     expect(kinds(unit('a1', '農学部', '2026-11-28'), unit('a2', '農学部', '2026-11-28'))).toEqual(['combination'])
+  })
+
+  it('warns once when a university takes only one application', () => {
+    const strict = { id: 'u', name: 'U', common: { combination_rules: fact({ same_faculty_departments: false, other_faculties: false }) } } as unknown as University
+    const us = [unit('a', '文学部', '2026-11-22'), unit('b', '法学部', '2026-11-22'), unit('c', '商学部', '2026-11-22')].map((u) => ({ ...u, university: strict }))
+    expect(kinds(...us)).toEqual(['combination'])
+    // Another university on the same day is still a clash of its own.
+    expect(kinds(us[0], unit('d', '理学部', '2026-11-22'))).toEqual(['same_day'])
   })
 })

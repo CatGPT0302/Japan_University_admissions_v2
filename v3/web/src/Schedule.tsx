@@ -1,4 +1,4 @@
-import { day, daysUntil, KIND, keyDay, mailRule, time, todayInJapan } from './format'
+import { day, daysUntil, hasDeadline, KIND, keyDay, mailRule, time, todayInJapan } from './format'
 import { clashes } from './match'
 import { Ja, RULE_TEXT, Source, Stamp } from './parts'
 import type { AdmissionEvent, Profile, Unit } from './types'
@@ -37,7 +37,7 @@ export function Timeline({ units, residence, showNames, foldPast }: {
   const ahead = entries.filter((e) => keyDay(e.event) >= today)
   const next = ahead.find((e) => !OPTIONAL.has(e.event.kind))
   const steps = (list: Entry[]) => (
-    <ol className="timeline">
+    <ol className="timeline card">
       {list.map((entry) => (
         <Step key={[entry.event.kind, keyDay(entry.event), entry.units[0].program.id].join()} entry={entry} today={today}
           isNext={entry === next} residence={residence} names={showNames ? names(entry.units, units) : null} />
@@ -69,7 +69,7 @@ function Step({ entry: { event: e, units }, today, isNext, residence, names }: {
   const when = [
     start && `${start.md}${time(e.starts_at) ? ` ${time(e.starts_at)}` : ''} 开始`,
     clock && (e.ends_at ? `${clock} 截止` : `${clock} 起`),
-    e.kind === 'exam' && !clock && '开始时间随一次合格通知告知',
+    e.kind === 'exam' && !clock && '这里没写开始时间',
   ].filter(Boolean).join('，')
   return (
     <li className={left < 0 ? 'past' : isNext ? 'next' : ''}>
@@ -79,7 +79,7 @@ function Step({ entry: { event: e, units }, today, isNext, residence, names }: {
       </div>
       <div className="what">
         <h3>
-          {KIND[e.kind] ?? e.kind}{start && '截止'}
+          {KIND[e.kind] ?? e.kind}{hasDeadline(e) && '截止'}
           {left >= 0 && <span className="left">{left === 0 ? '今天' : `还有 ${left} 天`}</span>}
         </h3>
         {(when || e.venue) && <p>{when}{e.venue && <>{when && '，'}<Ja>{e.venue}</Ja></>}</p>}
@@ -100,7 +100,10 @@ function Step({ entry: { event: e, units }, today, isNext, residence, names }: {
 
 function names(us: Unit[], all: Unit[]): string {
   if (us.length === all.length && all.length > 1) return '全部所选学部'
-  return us.map((u) => `${u.program.faculty}${u.program.route}`).filter((x, i, a) => a.indexOf(x) === i).join('、')
+  const many = new Set(all.map((u) => u.university)).size > 1
+  const own = us.map((u) => (us.some((x) => x !== u && x.program.faculty === u.program.faculty) ? u.program.faculty + u.program.departments.join('・') : u.program.faculty)
+    + (u.university.programs.some((q) => q.faculty === u.program.faculty && q.route !== u.program.route) ? u.program.route : ''))
+  return (many ? `${us[0].university.name} ` : '') + [...new Set(own)].join('、')
 }
 
 export function Schedule({ units, profile }: { units: Unit[]; profile: Profile }) {
@@ -108,7 +111,7 @@ export function Schedule({ units, profile }: { units: Unit[]; profile: Profile }
     return (
       <div className="page">
         <h1>日程</h1>
-        <p>在学部列表里点「加入日程」，这里会按日期排好每一步，也会提醒哪些考试在同一天。</p>
+        <p>在学部列表里点右边的加号，这里会按日期排好每一步，也会提醒哪些考试在同一天。</p>
         <a className="button" href="#/">去选学部</a>
       </div>
     )

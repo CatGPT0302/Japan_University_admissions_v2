@@ -18,9 +18,15 @@ export interface SubjectReq {
 
 export interface Eju {
   sessions: string[]
-  language: ('ja' | 'en')[]
+  language?: ('ja' | 'en')[] | null
   required: SubjectReq[]
   choose?: { n: number; from: SubjectReq[] }[]
+  /** Complete any one of these sets, on top of `required`. */
+  one_of?: SubjectReq[][]
+  /** Minimum for the sum of `required` and the best `choose` subject. */
+  combined_min?: { min: number; includes_writing: boolean } | null
+  /** JLPT accepted in place of EJU. */
+  or_jlpt?: { level: 'N1' | 'N2'; passed: boolean; taken_from?: string | null } | null
 }
 
 export interface EnglishOption {
@@ -29,6 +35,8 @@ export interface EnglishOption {
   taken_on_or_before?: string
   taken_on_or_after?: string
   submission_required?: boolean
+  /** Something else that has to be handed in with this test. */
+  also?: string | null
 }
 
 export interface English {
@@ -55,9 +63,9 @@ export interface ProgramFacts {
   eju: Fact<Eju>
   english: Fact<English>
   screening_method: Fact<{ stage1: string; stage2: string[] }>
-  capacity: Fact<{ total: number; shared_with?: string[]; by_department?: Record<string, number> }>
-  fee: Fact<{ amount_jpy: number; handling_fee_jpy?: number }>
-  tuition: Fact<{ tiers: TuitionTier[] }>
+  capacity: Fact<{ total: number | null; approximate?: boolean; shared_with?: string[]; by_department?: Record<string, number> }>
+  fee: Fact<{ amount_jpy: number; handling_fee_jpy?: number | null; stage2_amount_jpy?: number | null }>
+  tuition: Fact<{ tiers: TuitionTier[]; reference_year?: number | null } | null>
   study_campus: Fact<string | null>
   prefecture: Fact<string | null>
   eligibility?: Fact<Residence>
@@ -99,7 +107,8 @@ export interface CommonFacts {
   required_documents?: Fact<{ items: { name: string; only_if?: 'english' | 'in_japan' }[] }>
   combination_rules?: Fact<{
     same_faculty_departments: boolean
-    routes: { programs: string[]; allowed: boolean }[]
+    other_faculties?: boolean
+    routes?: { programs: string[]; allowed: boolean }[]
   }>
   eju_submission?: Fact<{ sessions_submittable: number }>
   english_submission?: Fact<Record<string, string | boolean>>
@@ -139,6 +148,9 @@ export interface Profile {
   ejuLanguage: 'ja' | 'en'
   /** Present = taken. The number is the score when the student entered one. */
   subjects: Partial<Record<Subject, number | null>>
+  /** EJU Japanese writing, out of 50. It is not part of `subjects.japanese`. */
+  writing: number | null
   mathCourse: 1 | 2 | null
+  jlptN1: 'passed' | 'taken' | null
   english: EnglishScore[]
 }

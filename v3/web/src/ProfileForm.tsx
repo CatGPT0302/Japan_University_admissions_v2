@@ -7,6 +7,27 @@ const SCIENCES: [Subject, string][] = [['physics', '物理'], ['chemistry', '化
 // ETS replaced the 0–120 scale with 1–6 for tests from this day on.
 const TOEFL_NEW_SCALE = '2026-01-21'
 
+/** Label and full marks. 日本語 is reading and listening only; writing is a separate box. */
+const SCORE: Partial<Record<Subject, [string, number]>> = {
+  japanese: ['日本語（读解＋听力）', 400], general: ['総合科目', 200], math: ['数学', 200],
+  physics: ['物理', 100], chemistry: ['化学', 100], biology: ['生物', 100],
+}
+
+function ScoreInput({ label, max, value, onChange }: {
+  label: string
+  max: number
+  value: number | null
+  onChange: (v: number | null) => void
+}) {
+  return (
+    <label>
+      <Ja>{label}</Ja>
+      <input type="number" inputMode="numeric" min={0} max={max} placeholder={`满分 ${max}`} value={value ?? ''}
+        onChange={(e) => onChange(e.target.value === '' ? null : Number(e.target.value))} />
+    </label>
+  )
+}
+
 export function ProfileForm({ initial, units, onSave, onCancel }: {
   initial: Profile
   units: Unit[]
@@ -23,8 +44,12 @@ export function ProfileForm({ initial, units, onSave, onCancel }: {
   // Scores are asked for only when some program has a minimum.
   const minimums = new Set(rules.flatMap((f) => {
     const e = f.eju?.value
-    return e ? [...e.required, ...(e.choose ?? []).flatMap((c) => c.from)] : []
-  }).filter((r) => r.min != null).map((r) => r.subject))
+    if (!e) return []
+    const all = [...e.required, ...(e.choose ?? []).flatMap((c) => c.from), ...(e.one_of ?? []).flat()]
+    return e.combined_min ? all.map((r) => r.subject) : all.filter((r) => r.min != null).map((r) => r.subject)
+  }))
+  const jlptFrom = rules.map((f) => f.eju?.value?.or_jlpt?.taken_from).filter(Boolean).sort()[0]
+  const usesJlpt = rules.some((f) => f.eju?.value?.or_jlpt)
 
   const toggle = (s: Subject, on: boolean) => {
     const subjects = { ...p.subjects }
@@ -90,17 +115,28 @@ export function ProfileForm({ initial, units, onSave, onCancel }: {
             ))}
           </div>
         )}
-        {[...minimums].filter(has).map((s) => (
-          <label key={s} className="inline">
-            {s === 'japanese' ? '日本語（不含记述）' : s} 分数
-            <input type="number" inputMode="numeric" min={0} max={400} value={p.subjects[s] ?? ''}
-              onChange={(e) => set({ subjects: { ...p.subjects, [s]: e.target.value === '' ? null : Number(e.target.value) } })} />
-          </label>
-        ))}
+        {[...minimums].some(has) && (
+          <div className="scores">
+            {has('japanese') && <ScoreInput label={SCORE.japanese![0]} max={400} value={p.subjects.japanese ?? null}
+              onChange={(japanese) => set({ subjects: { ...p.subjects, japanese } })} />}
+            {has('japanese') && <ScoreInput label="記述" max={50} value={p.writing} onChange={(writing) => set({ writing })} />}
+            {(Object.keys(SCORE) as Subject[]).filter((s) => s !== 'japanese' && has(s) && minimums.has(s)).map((s) => (
+              <ScoreInput key={s} label={SCORE[s]![0]} max={SCORE[s]![1]} value={p.subjects[s] ?? null}
+                onChange={(v) => set({ subjects: { ...p.subjects, [s]: v } })} />
+            ))}
+            <p className="hint">有些学部有最低分。不填也行，会标成「需确认」。</p>
+          </div>
+        )}
       </fieldset>
 
       <Choice label="EJU 的出题语言" value={p.ejuLanguage} onChange={(ejuLanguage) => set({ ejuLanguage })}
         options={[{ value: 'ja', label: '日语' }, { value: 'en', label: '英语' }]} />
+
+      {usesJlpt && (
+        <Choice label={`JLPT N1${jlptFrom ? `（${jlptFrom.replace(/-0?/, ' 年 ')} 月以后考的）` : ''}`} value={p.jlptN1}
+          onChange={(jlptN1) => set({ jlptN1 })}
+          options={[{ value: 'passed', label: '合格' }, { value: 'taken', label: '考过，没合格' }, { value: null, label: '没考' }]} />
+      )}
 
       <fieldset className="field">
         <legend>英语成绩</legend>
@@ -131,7 +167,7 @@ export function ProfileForm({ initial, units, onSave, onCancel }: {
         {!p.english.length && <p className="hint">还没考就空着。</p>}
       </fieldset>
 
-      <div className="form-actions">
+      <div className="form-actions glass">
         <button className="primary">看我能报哪些</button>
         {onCancel && <button type="button" className="plain" onClick={onCancel}>取消</button>}
       </div>
@@ -152,6 +188,7 @@ export function ProfileSummary({ profile: p, onEdit }: { profile: Profile; onEdi
         {p.residence === 'japan' ? '住在日本' : p.residence === 'abroad' ? '住在海外' : '没填住在哪里'}，
         {subjects.length ? <>EJU 考了 <b lang="ja">{subjects.join('、')}</b></> : '还没考 EJU'}
         {subjects.length > 0 && p.ejuSession && `（${p.ejuSession === '0000-0' ? '较早的一回' : sessionLabel(p.ejuSession)}）`}，
+        {p.jlptN1 === 'passed' && <><b>JLPT N1</b> 合格，</>}
         {p.english.length ? <>英语有 <b>{p.english.map((e) => `${e.test}${e.score != null ? ` ${e.score}` : ''}`).join('、')}</b></> : '还没有英语成绩'}。
       </p>
       <button type="button" onClick={onEdit}>修改</button>

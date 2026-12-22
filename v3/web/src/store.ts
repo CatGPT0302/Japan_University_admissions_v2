@@ -2,7 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { Profile, Published } from './types'
 
 export const EMPTY_PROFILE: Profile = {
-  residence: null, ejuSession: null, ejuLanguage: 'ja', subjects: {}, mathCourse: null, english: [],
+  residence: null, ejuSession: null, ejuLanguage: 'ja', subjects: {}, writing: null, mathCourse: null, jlptN1: null, english: [],
 }
 
 /** Kept in this browser only. Storage can be blocked, so every access may fail. */

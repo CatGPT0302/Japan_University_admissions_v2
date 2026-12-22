@@ -1,6 +1,6 @@
-import '@fontsource/barlow-condensed/latin-500.css'
-import '@fontsource/barlow-condensed/latin-600.css'
-import { StrictMode, useEffect } from 'react'
+import '@fontsource/instrument-sans/latin-500.css'
+import '@fontsource/instrument-sans/latin-600.css'
+import { StrictMode, useEffect, type CSSProperties } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Compare } from './Compare'
 import { Detail } from './Detail'
@@ -10,15 +10,23 @@ import { EMPTY_PROFILE, usePublished, useRoute, useStored } from './store'
 import './styles.css'
 import type { Profile, Unit } from './types'
 
+let listScroll = 0 // where the student was in the list before opening a program
+const TABS = [['', '学部'], ['schedule', '日程'], ['compare', '比较']]
+
 function App() {
   const { data, failed } = usePublished()
   const route = useRoute()
-  const [profile, setProfile] = useStored<Profile>('admissions.profile', EMPTY_PROFILE)
+  const [saved, setProfile] = useStored<Profile>('admissions.profile', EMPTY_PROFILE)
+  const profile = { ...EMPTY_PROFILE, ...saved } // a profile saved by an older version lacks the newer fields
   const [picked, setPicked] = useStored<string[]>('admissions.picked', [])
   useEffect(() => {
     // The braces matter: scrollTo returns a promise in recent browsers, and React would call it as a cleanup.
-    scrollTo(0, 0)
-  }, [route])
+    scrollTo(0, route ? 0 : listScroll)
+    if (route) return
+    const remember = () => { listScroll = scrollY }
+    addEventListener('scroll', remember, { passive: true })
+    return () => removeEventListener('scroll', remember)
+  }, [route, !data])
 
   if (failed) return <main className="page"><h1>数据没有加载出来</h1><p>检查网络后刷新页面。</p></main>
   if (!data) return <main className="page" aria-busy="true"><p>正在加载…</p></main>
@@ -43,8 +51,8 @@ function App() {
       {data.preview && <p className="preview">预览：内容由 AI 整理，还没有人工核对，不能用来报考</p>}
       <header className="site">
         <a href="#/" className="brand">出愿手帐</a>
-        <nav className="tabs" aria-label="主要">
-          {[['', '学部'], ['schedule', '日程'], ['compare', '比较']].map(([to, label]) => (
+        <nav className="tabs glass" aria-label="主要" style={{ '--i': TABS.findIndex(([to]) => to === tab) } as CSSProperties}>
+          {TABS.map(([to, label]) => (
             <a key={to} href={`#/${to}`} aria-current={tab === to ? 'page' : undefined}>
               {label}{to === 'schedule' && chosen.length > 0 && <span className="count">{chosen.length}</span>}
             </a>
