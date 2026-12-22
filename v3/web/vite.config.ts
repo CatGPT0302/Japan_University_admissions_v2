@@ -4,6 +4,7 @@ import { defineConfig } from 'vite'
 
 export default defineConfig(({ mode }) => ({
   // The CSS minifier drops the unprefixed backdrop-filter, which turns the glass off outside Safari.
+  server: { proxy: { '/api': 'http://127.0.0.1:8000' } },
   build: { cssMinify: false },
   base: './',
   plugins: [
@@ -13,7 +14,9 @@ export default defineConfig(({ mode }) => ({
       name: 'drop-preview-data',
       apply: 'build',
       closeBundle() {
-        if (mode !== 'preview') rmSync('dist/preview.json', { force: true })
+        if (mode !== 'preview') {
+          for (const f of ['preview.json', 'review.json']) rmSync(`dist/${f}`, { force: true })
+        }
       },
     },
   ],

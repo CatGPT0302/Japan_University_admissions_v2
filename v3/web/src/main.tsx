@@ -1,6 +1,6 @@
 import '@fontsource/instrument-sans/latin-500.css'
 import '@fontsource/instrument-sans/latin-600.css'
-import { StrictMode, useEffect, type CSSProperties } from 'react'
+import { lazy, StrictMode, Suspense, useEffect, type CSSProperties } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Compare } from './Compare'
 import { Detail } from './Detail'
@@ -9,6 +9,8 @@ import { Schedule } from './Schedule'
 import { EMPTY_PROFILE, usePublished, useRoute, useStored } from './store'
 import './styles.css'
 import type { Profile, Unit } from './types'
+
+const Desk = lazy(() => import('./desk/Desk')) // reviewers only: students never download it
 
 let listScroll = 0 // where the student was in the list before opening a program
 const TABS = [['', '学部'], ['schedule', '日程'], ['compare', '比较']]
@@ -62,6 +64,7 @@ function App() {
       <main>{page}</main>
       <footer>
         <p>「能报」只表示按这里的数据，你的条件满足要求，不保证资格。出愿前请以募集要项原文为准。</p>
+        {data.preview && <a href="#/desk">审核台（试用）</a>}
         {data.universities.map((u) => (
           <a key={u.id + u.year} href={u.document.url} target="_blank" rel="noreferrer">{u.name} {u.year} 年度募集要项（PDF）</a>
         ))}
@@ -70,4 +73,10 @@ function App() {
   )
 }
 
-createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>)
+function Root() {
+  const route = useRoute()
+  if (!/^desk(\/|$)/.test(route)) return <App />
+  return <Suspense fallback={<main className="page" aria-busy="true"><p>正在加载…</p></main>}><Desk route={route.slice(5)} /></Suspense>
+}
+
+createRoot(document.getElementById('root')!).render(<StrictMode><Root /></StrictMode>)
