@@ -9,6 +9,7 @@ export default defineConfig(({ mode }) => ({
     {
       // Unreviewed data must never reach a public build.
       name: 'drop-preview-data',
+      apply: 'build',
       closeBundle() {
         if (mode !== 'preview') rmSync('dist/preview.json', { force: true })
       },
