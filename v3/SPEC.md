@@ -1,6 +1,6 @@
 # admissions v3 需求文档
 
-> 状态：草案 r4（2026-11-29）　负责人：ZHANG FENG　实现：Claude Code
+> 状态：草案 r5（2026-12-22）　负责人：ZHANG FENG　实现：Claude Code
 > v2（`admissions_v2/`）冻结，只作参考，不再修改。
 
 ## 0. 一句话
@@ -76,7 +76,7 @@ PDF（本地）
 | 表 | 主要字段 | 说明 |
 |---|---|---|
 | `source_document` | id, university, year, url, sha256, page_count, fetched_at | 一份 PDF 一行 |
-| `program` | id, university, year, faculty, department, route, published_at | 一个报考单位一行。**默认粒度是「学部 × 入试类型」**（如「国際日本学部 Ⅰ型」）。**只要原文按学科给出不同的要求（科目、英语、选拔方式任一项），就拆到学科**，例如明治农学部 4 个学科的 EJU 理科各不相同，就是 4 个 program。这几列是报考单位的标识，不进 `fact`，也不逐条复审 |
+| `program` | id, university, year, slug, faculty, departments, route, term, published_at | 一个报考单位一行。**默认粒度是「学部 × 入试类型」**（如「国際日本学部 Ⅰ型」）。**只要原文按学科给出不同的要求（科目、英语、选拔方式任一项），就拆到学科**，例如明治农学部 4 个学科的 EJU 理科各不相同，就是 4 个 program。**要求相同的学科放在同一个 program**（`departments` 是列表），例如理工学部 8 个学科按二次选考分成 3 个。只有募集人員或学费不同时不拆，写在 fact 里。这几列是报考单位的标识，不进 `fact`，也不逐条复审 |
 | `fact` | id, program_id, university, year, field, value_json, display_text, source_document_id, page, quote, status, prompt_version, note, updated_at | 一个字段一行。status ∈ `draft` / `confirmed` / `edited` / `needs_inquiry` / `missing`。**program_id 可以为空**，表示全校通用的信息（如并愿规则、TOEFL 送分代码、退费期限），此时用 university + year 定位 |
 | `event` | id, program_id, kind, starts_at, ends_at, submission_rules_json, exception_note, source_document_id, page, quote, status | 日程。**所有日期只存在这里**，`fact` 里不存日期 |
 | `review_log` | id, target_table, target_id, action, before_json, after_json, at | 每一次确认或修改都留记录 |
@@ -84,23 +84,26 @@ PDF（本地）
 ### event
 
 - 所有时间一律带时区存储（`2026-09-01T23:30+09:00`）。学生端统一按日本时间显示，并明确标注「日本时间」，不按浏览器所在时区换算。
+- 原文只印了日期、没有时刻的，存纯日期（`2026-12-11`）并标 `all_day`，不补一个时刻。
 - `kind` ∈ `eligibility_precheck` / `mypage_open` / `overseas_contact` / `application` / `fee_payment` / `admission_ticket` / `stage1_result` / `exam` / `result` / `enrollment` / `refund_request`
 - `exam` 的考试会场（如「生田」「オンライン」）记在该 event 的 `venue` 字段，不放进 fact 的 campus。
 - `submission_rules_json`：按提交方式和寄出地分别记录，例如：
 
 ```json
-{"online_form": "deadline_2330", "mail_from_japan": "keshiin", "mail_from_abroad": "hikkyaku"}
+{"mail_from_japan": "keshiin", "mail_from_abroad": "hikkyaku"}
 ```
 
-取值：`hikkyaku`（必着）/ `keshiin`（消印有效）/ `online` / `not_allowed` / `unknown`。
+取值：`hikkyaku`（必着）/ `keshiin`（消印有效）/ `not_allowed` / `unknown`。网上申请的截止时刻就是 event 的 `ends_at`。
 
 ### fact 的字段清单
 
 来自 v2 的 `FIELD_HIGHEST_PRINCIPLE.md`，去掉日期类字段（已移到 event），再加上费用和资格条件：
 
-study_campus, prefecture, eju, english, screening_method, required_documents, eligibility, fee, refund_policy, combination_rules。
+报考单位：study_campus, prefecture, capacity, eju, english, screening_method, eligibility, fee, tuition。
 
-- university、faculty、department、route 只存在 `program` 表；study_campus、prefecture 需要溯源，只存在 `fact`。同一个信息只有一个存放位置。
+全校通用：eligibility, required_documents, combination_rules, refund_policy, eju_submission, english_submission, payment, enrollment_payment, result_notice。
+
+- university、faculty、departments、route 只存在 `program` 表；study_campus、prefecture 需要溯源，只存在 `fact`。同一个信息只有一个存放位置。
 - **study_campus 是入学后上课的校区，不是考试会场。** 原文没写就标 `missing`，不能从考试会场推断。明治 2027 的要项就没有写上课校区。
 - prefecture 跟着 study_campus 走（明治生田校区在神奈川县），study_campus 是 missing 时 prefecture 也是 missing。
 
@@ -147,18 +150,20 @@ study_campus, prefecture, eju, english, screening_method, required_documents, el
 - **EJU 受验语言**是列表，有的学部日语、英语都可以（明治经营学部）。
 - **英语**：多种考试是「任选其一」（`any_of`）。同一考试的门槛可能随**受验日期**变化（TOEFL 在 2026 年改为新分数制，新旧分数并存）。「必须提交但没有基准分」写 `min: null, submission_required: true`，和「不要求英语」（`not_required: true`）区分开。
 - **资格条件**：Ⅱ型等路线有「在规定期间内不能在日本登记住民票」这类条件，必须结构化，学生端匹配要用到。
-- 原文有矛盾时，在 `conflict` 中写明两处页码和各自的写法，并把对应 fact 的 status 设为 `needs_inquiry`。
+- 原文有矛盾时，在 event 的 `conflict` 中写明另一处的页码和写法。AI 只能写 draft，所以由复审者按 `i` 把 status 改成 `needs_inquiry`；在那之前，学生端看到 `conflict` 就按「需确认」处理。
 
 ## 6. 复审：命令行工具
 
 `python -m v3.review [--university meiji --year 2027]`
 
-- **按页分组复审**：按 (program_id, source_document_id, page) 排序。进入新的一页时先显示这一页的图像路径，按 `o` 打开一次，然后把这一页上的所有 fact 和 event 连续审完，再进入下一页。
+- **按原文单元格复审**：同一页、同一段原文、同一个值算一格，不管它适用几个报考单位，只审一次。明治 2027 有 112 格，展开后是约 300 行。
+- **按页分组**：按页码排序。进入新的一页时先显示这一页的图像路径，按 `o` 打开一次，然后把这一页上的所有 fact 和 event 连续审完，再进入下一页。
 - 每条显示：字段、值、原文片段。
-- 操作：`Enter` 确认，`e` 修改后确认，`i` 标记需向大学确认（必须填写原因），`s` 跳过。
+- 操作：`Enter` 确认，`e` 修改后确认（修改也要过一遍入库检查），`i` 标记需向大学确认（必须填写原因），`s` 跳过，`o` 打开原文，`u` 撤销上一条。
 - 每次操作都写入 `review_log`。
 - 开头显示进度：共 N 条，已确认 X，需确认 Y，草稿 Z。
-- 一个 program 的所有 fact 和 event 都不是 `draft` 后，才能被 `v3.publish` 导出。
+- 一个 program 的所有 fact 和 event，以及全校通用的 fact，都不是 `draft` 后，才能被 `v3.publish` 导出。
+- `v3.publish --preview` 会把草稿也导出到 `preview.json`，只用于本地看界面：不提交到仓库，页面上始终显示「未复审」。
 
 **升级条件**：复审时如果对照原文很费力、频繁看漏，再做一个只在本地运行的单页查看器（左边 PDF 页面，右边字段）。在那之前不做。
 
@@ -196,10 +201,10 @@ study_campus, prefecture, eju, english, screening_method, required_documents, el
 文件：`v3/eval/<university>_<year>.claims.jsonl`，一行一条断言：
 
 ```json
-{"id": "meiji-2027-c042", "scope": "commerce-1", "topic": "result.date", "value": "2026-12-03", "page": 5, "quote": "2026年12月3日(木)", "status": "confirmed"}
+{"id": "meiji-2027-c042", "scopes": ["commerce-1"], "topic": "result.date", "value": "2026-12-03", "page": 5, "quote": "2026年12月3日(木)", "status": "confirmed"}
 ```
 
-- `scope`：program 的短 id，或 `all`（全校通用）。
+- `scopes`：适用的 program 短 id 列表，或 `["all"]`（全校通用）。同一格只写一条。
 - `topic`：点分路径，例如 `eju.required`、`english.min[TOEFL iBT|<=2026-01-20]`、`mail_rule.application.from_abroad`。
 - `value`：**规范值**。日期用 ISO，带时刻时加 `+09:00`；分数和金额用数字；科目用代码（`japanese` / `general` / `math:course2` / `physics` …）并排序；规则用枚举（`keshiin` / `hikkyaku`）。原文没有的信息写 `"not_in_document"`，用来抓「编造」。
 - `status`：`unreviewed` / `confirmed` / `rejected`。**只有 `confirmed` 的断言参与评测。**
@@ -207,7 +212,7 @@ study_campus, prefecture, eju, english, screening_method, required_documents, el
 ### 标准答案怎么来
 
 1. 第一次抽取某份要项时，从草稿生成断言清单，全部是 `unreviewed`。
-2. 负责人对照原文逐条复审，复审结果就是标准答案。这一步和数据复审是同一件事，不另外花时间。
+2. 负责人用 `v3.review` 复审，再运行 `python -m v3.eval --sync`，把确认过的值写进标准答案。只审一次。
 3. 之后改提示词、换模型、换年度，都用这份固定的清单检验。
 
 **禁止**：把没有复审过的断言当作标准答案；用当前这次抽取的结果去评测它自己。
@@ -216,6 +221,8 @@ study_campus, prefecture, eju, english, screening_method, required_documents, el
 
 - `python -m v3.eval`：把草稿转换成断言（转换层是唯一需要随 schema 修改的代码），按 (scope, topic) 和标准答案逐条比对。
 - 比对前先规范化（NFKC 统一全角半角、去空白、列表排序）。
+- 评测的对象是抽取文件 `v3/data/*.json`，不是数据库，所以人工改过的值不会让准确率虚高。
+- 还没复审的断言只算「两次读取一致率」，不叫准确率。
 - 输出：准确数、错误数、漏抽数（标准答案有、草稿没有）、多出数（草稿有、标准答案没有，可能是编造），按 topic 分组的准确率，以及使用的提示词版本。
 - 福井、京都工艺纤维：v2 的旧标准答案转换成断言格式后，作为通用性检查。
 - 每次修改抽取提示词或 schema 后都要跑一次，结果追加到 `v3/eval/HISTORY.md`。
@@ -277,3 +284,14 @@ study_campus, prefecture, eju, english, screening_method, required_documents, el
 4. 准考证开放日、事前资格审查截止日没有对应的 event 种类 → 增加 `admission_ticket`、`eligibility_precheck`、`refund_request`。
 5. 并愿规则、送分代码等全校通用信息没地方放 → fact 的 program_id 可以为空。
 6. 经营学部 EJU 可用日语或英语；多个学部「英语必须提交但无基准分」→ EJU 语言改为列表，英语增加 `submission_required`。
+
+## 附：r4 → r5 的修改依据（v3 骨架实现）
+
+2026-12-22 对照原文页面重新读了一遍第 5、6、7、8、11、17、18、21、24、26 页，并实现了 ingest / review / publish / eval 和学生端。
+
+1. 同一格原文被展开成多条断言，复审时要重复看（第 5 页 172 条里只有约 60 个不同的判断） → 抽取文件和断言都按「格」存，用 `scope` 列出适用单位。
+2. 漏了募集人員（第 5 页整列）、学费（第 26 页）和全学部共通的出愿资格（第 6 页） → 增加 `capacity`、`tuition`，`eligibility` 允许全校通用。
+3. 约 90 条 quote 只写了表头（「科目」），无法对回原文 → 入库时拒绝少于 5 个字的 quote；日期必须出现在自己的 quote 里，星期也要对得上。
+4. 理工学部的二次选考按学科不同，但只有一个 program → 按要求分成 3 组。
+5. 准考证开放时刻（10:00）和二次选考时刻没有存 → 原文印了时刻就存时刻。
+6. 复审完成之前学生端完全看不到东西，界面无法推进 → 增加只在本地用的 `--preview`。
