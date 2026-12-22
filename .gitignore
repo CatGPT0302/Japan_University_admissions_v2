@@ -18,4 +18,5 @@ __pycache__/
 *.pdf
 *.log
 /v3/web/public/preview.json
+/v3/web/public/review.json
 /v3/web/dist

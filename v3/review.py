@@ -18,14 +18,13 @@ from sqlmodel import Session, select
 
 from .cells import EVENT_VALUE, Cell, load_cells
 from .images import image_path
-from .models import DEFAULT_DB, ReviewLog, SourceDocument, now, open_db
+from .models import DEFAULT_DB, HUMAN_STATUSES, ReviewLog, SourceDocument, now, open_db
 from .schema import EventItem, FactItem
 
 
-def revalidate(cell: Cell, value: Any) -> None:
+def revalidate(cell: Cell, value: Any, page: int | None, quote: str | None) -> None:
     """An edit goes through the same checks as an extraction."""
-    f = cell.first
-    base = {"scope": cell.slugs or "all", "page": f.page, "quote": f.quote}
+    base = {"scope": cell.slugs or "all", "page": page, "quote": quote}
     if cell.is_event:
         flat = {k: v for k, v in value.items() if k != "submission_rules"} | (value.get("submission_rules") or {})
         EventItem.model_validate(base | flat | {"kind": cell.name})
@@ -33,15 +32,18 @@ def revalidate(cell: Cell, value: Any) -> None:
         FactItem.model_validate(base | {"field": cell.name, "value": value})
 
 
-def decide(session: Session, cell: Cell, status: str, value: Any = None, note: str | None = None) -> None:
+def decide(session: Session, cell: Cell, status: str, value: Any = None, note: str | None = None,
+           page: int | None = None, quote: str | None = None) -> None:
     """Apply one human decision to every row of the cell and log each change."""
     if status == "needs_inquiry" and not (note or "").strip():
         raise ValueError("a reason is required")
     if status == "edited":
-        revalidate(cell, value)
+        page, quote = page or cell.first.page, quote or cell.first.quote
+        revalidate(cell, value, page, quote)
     for row in cell.rows:
         before = row.model_dump()
         if status == "edited":
+            row.page, row.quote = page, quote
             if cell.is_event:
                 for key in EVENT_VALUE:
                     setattr(row, key, value.get(key))
@@ -68,6 +70,25 @@ def undo(session: Session, cell: Cell) -> None:
         session.add(ReviewLog(target_table=row.__tablename__, target_id=row.id, action="undo",
                               before=after, after=last.before))
     session.commit()
+
+
+def apply_decisions(session: Session, decisions: list[dict]) -> dict[str, int]:
+    """Store decisions made elsewhere (the review page on a phone). Cells a person already decided are left alone."""
+    cells = {c.key: c for d in session.exec(select(SourceDocument)).all()
+             for c in load_cells(session, d.university, d.year)}
+    done = Counter()
+    for d in decisions:
+        cell = cells.get(d.get("key"))
+        if cell is None:
+            done["unknown"] += 1
+        elif cell.status in HUMAN_STATUSES:
+            done["already_decided"] += 1
+        elif d.get("status") not in HUMAN_STATUSES:
+            raise ValueError(f"{d.get('status')!r} is not a decision")
+        else:
+            decide(session, cell, d["status"], d.get("value"), d.get("note"), d.get("page"), d.get("quote"))
+            done["applied"] += 1
+    return dict(done)
 
 
 def progress(cells: list[Cell]) -> str:
@@ -147,8 +168,12 @@ def main() -> None:
     ap.add_argument("--university")
     ap.add_argument("--year", type=int)
     ap.add_argument("--db", type=Path, default=DEFAULT_DB)
+    ap.add_argument("--import", dest="decisions", type=Path, help="decisions exported from the review page")
     args = ap.parse_args()
     with open_db(args.db) as session:
+        if args.decisions:
+            print(apply_decisions(session, json.loads(args.decisions.read_text())["decisions"]))
+            return
         docs = [d for d in session.exec(select(SourceDocument)).all()
                 if args.university in (None, d.university) and args.year in (None, d.year)]
         if not docs:

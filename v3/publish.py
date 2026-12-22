@@ -11,6 +11,7 @@ from pathlib import Path
 
 from sqlmodel import Session, select
 
+from .cells import document_out
 from .models import DEFAULT_DB, ROOT, Event, Fact, Program, SourceDocument, now, open_db
 
 PUBLIC = ROOT / "web" / "public"
@@ -64,11 +65,14 @@ def main() -> None:
     ap.add_argument("--db", type=Path, default=DEFAULT_DB)
     ap.add_argument("--preview", action="store_true")
     args = ap.parse_args()
+    PUBLIC.mkdir(parents=True, exist_ok=True)
     with open_db(args.db) as session:
         data = build(session, args.preview)
+        if args.preview:  # lets the review page run as a trial without a server
+            docs = session.exec(select(SourceDocument).order_by(SourceDocument.university)).all()
+            (PUBLIC / "review.json").write_text(json.dumps([document_out(session, d) for d in docs], ensure_ascii=False))
     held_back = data.pop("_held_back")
     out = PUBLIC / ("preview.json" if args.preview else "published.json")
-    out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n")
     print(f"{out.relative_to(ROOT.parent)}: {sum(len(u['programs']) for u in data['universities'])} programs")
     for line in held_back:

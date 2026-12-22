@@ -1,11 +1,13 @@
 """python -m v3.ingest v3/data/meiji_2027.json — validate an extraction file and store it as drafts."""
 
 import argparse
+import hashlib
 import json
 import subprocess
 import sys
 from pathlib import Path
 
+from pydantic import ValidationError
 from sqlmodel import Session, select
 
 from .models import DEFAULT_DB, HUMAN_STATUSES, Event, Fact, Program, ReviewLog, SourceDocument, open_db
@@ -20,9 +22,12 @@ class IngestError(Exception):
 
 def prompt_version() -> str:
     """Short hash of the last commit that touched the prompt."""
-    out = subprocess.run(["git", "log", "-1", "--format=%h", "--", str(PROMPT)],
-                         cwd=PROMPT.parent, capture_output=True, text=True)
-    return out.stdout.strip() or "uncommitted"
+    try:
+        out = subprocess.run(["git", "log", "-1", "--format=%h", "--", str(PROMPT)],
+                             cwd=PROMPT.parent, capture_output=True, text=True).stdout.strip()
+    except FileNotFoundError:  # no git on a deployed server
+        out = ""
+    return out or "sha:" + hashlib.sha256(PROMPT.read_bytes()).hexdigest()[:7]
 
 
 def ingest(session: Session, payload: dict, version: str = "test", replace: bool = False) -> dict[str, int]:
@@ -75,6 +80,14 @@ def clear_previous(session: Session, x: Extraction, replace: bool) -> None:
     for row in [*rows, *programs, *session.exec(select(SourceDocument).where(*where(SourceDocument))).all()]:
         session.delete(row)
     session.flush()
+
+
+def problems_in(payload: dict) -> list[str]:
+    """Every reason this extraction cannot be stored, in words a person or a model can act on."""
+    try:
+        return rule_check(Extraction.model_validate(payload))
+    except ValidationError as e:
+        return [f"{'.'.join(map(str, err['loc']))}: {err['msg']}" for err in e.errors()]
 
 
 def main() -> None:

@@ -4,11 +4,11 @@ import argparse
 import hashlib
 from pathlib import Path
 
-from .models import ROOT
+from .models import LOCAL
 
 
 def image_path(sha256: str, page: int) -> Path:
-    return ROOT / "local" / "pages" / sha256[:12] / f"p{page:03}.png"
+    return LOCAL / "pages" / sha256[:12] / f"p{page:03}.png"
 
 
 def render(pdf: Path, dpi: int = 200) -> list[Path]:

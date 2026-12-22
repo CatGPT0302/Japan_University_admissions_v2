@@ -1,5 +1,7 @@
-"""SQLite tables (SPEC section 5). Five tables, no more."""
+"""SQLite tables (SPEC section 5)."""
 
+import os
+from functools import lru_cache
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
@@ -8,7 +10,8 @@ from sqlalchemy import JSON, Column
 from sqlmodel import Field, Session, SQLModel, create_engine
 
 ROOT = Path(__file__).parent
-DEFAULT_DB = ROOT / "local" / "v3.sqlite3"
+LOCAL = Path(os.environ.get("V3_LOCAL", ROOT / "local"))  # database, PDFs and page images: never committed
+DEFAULT_DB = LOCAL / "v3.sqlite3"
 
 # Only a person may move a row into one of these.
 HUMAN_STATUSES = {"confirmed", "edited", "needs_inquiry"}
@@ -91,9 +94,32 @@ class ReviewLog(SQLModel, table=True):
     at: str = Field(default_factory=now)
 
 
-def open_db(path: Path | str = DEFAULT_DB) -> Session:
-    if str(path) != ":memory:":
-        Path(path).parent.mkdir(parents=True, exist_ok=True)
+class Job(SQLModel, table=True):
+    """Work the server does in the background: fetching a PDF, or extracting one with a model."""
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    kind: str  # pages | extract
+    status: str = "queued"  # queued | running | needs_fix | done | failed
+    title: str = ""
+    message: str = ""
+    url: str = ""
+    sha256: str = ""
+    payload: Any = Field(default=None, sa_column=Column(JSON))
+    problems: Any = Field(default=None, sa_column=Column(JSON))
+    updated_at: str = Field(default_factory=now)
+
+
+def make_engine(path: str):
     engine = create_engine(f"sqlite:///{path}")
     SQLModel.metadata.create_all(engine)
-    return Session(engine)
+    return engine
+
+
+@lru_cache
+def file_engine(path: str):
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    return make_engine(path)
+
+
+def open_db(path: Path | str = DEFAULT_DB) -> Session:
+    return Session(make_engine(":memory:") if str(path) == ":memory:" else file_engine(str(path)))
