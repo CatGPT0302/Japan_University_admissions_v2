@@ -9,7 +9,7 @@
 pip install -r v3/requirements.txt
 
 python -m v3.images 要项.pdf                     # PDF 转页面图像（存在 v3/local，不提交）
-python -m v3.ingest v3/data/meiji_2027.json      # 检查并入库，全部是草稿
+python -m v3.ingest v3/data/meiji_2027.json      # 检查并入库，全部是草稿。每所大学运行一次
 python -m v3.review                              # 对照原文逐格确认
 python -m v3.eval --sync --save "说明"           # 复审结果写进标准答案，算准确率
 python -m v3.publish                             # 导出已确认的数据给学生端
@@ -28,5 +28,14 @@ npm run build                    # 正式版，只读 published.json
 
 ## 现状（2026-12-22）
 
-- 明治大学 2027 年度：17 个报考单位、112 格，**全部还没有人工复审**，所以 `published.json` 是空的。
+2027 年度，**全部还没有人工复审**，所以 `published.json` 是空的。
+
+| 大学 | 报考单位 | 要复审的格数 | 备注 |
+|---|---|---|---|
+| 明治 | 17 | 112 | |
+| 青山学院 | 14 | 55 | 不含英米文学科；要项没写学费 |
+| 法政 | 18 | 57 | |
+| 慶應義塾 | 5 | 38 | 不含医学部；学费是 2026 年度参考值 |
+| 立教 | 14 | 52 | 只有書類選考型；学费是 2026 年度参考值 |
+
 - 准确率：还没有。复审后由 `v3.eval` 计算，写在 `v3/eval/HISTORY.md`。
