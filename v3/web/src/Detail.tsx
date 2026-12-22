@@ -1,0 +1,188 @@
+import type { ReactNode } from 'react'
+import { capacityText, day, isProfileEmpty, yen } from './format'
+import { checkSubject, match, sessionLabel, subjectLabel } from './match'
+import { Ja, Source } from './parts'
+import { Timeline } from './Schedule'
+import type { EnglishOption, Fact, Profile, SubjectReq, Unit, University } from './types'
+
+function Part({ title, facts, university, children }: {
+  title: string
+  facts: (Fact<unknown> | undefined)[]
+  university: University
+  children: ReactNode
+}) {
+  return (
+    <section className="part">
+      <h2>{title}</h2>
+      {children}
+      <div className="sources">{facts.map((f, i) => <Source key={i} of={f} university={university} />)}</div>
+    </section>
+  )
+}
+
+export function Detail({ unit, units, profile, picked, togglePick, trustDrafts }: {
+  unit: Unit
+  units: Unit[]
+  profile: Profile
+  picked: boolean
+  togglePick: () => void
+  trustDrafts: boolean
+}) {
+  const { program: p, university: u } = unit
+  const f = p.facts
+  const c = u.common
+  const empty = isProfileEmpty(profile)
+  const result = empty ? null : match(profile, p, { trustDrafts })
+  const capacity = capacityText(p, units.filter((x) => x.university === u))
+  const byDepartment = f.capacity?.value.by_department
+  const english = f.english?.value
+  const documents = c.required_documents?.value.items.filter((d) =>
+    !(d.only_if === 'english' && english?.not_required) && !(d.only_if === 'in_japan' && profile.residence === 'abroad'))
+
+  const mark = (req: SubjectReq) => {
+    if (empty) return null
+    const s = checkSubject(profile, req)
+    return <span className={`mark ${s}`}>{s === 'met' ? '你有' : s === 'unmet' ? '你没有' : '未填'}</span>
+  }
+
+  return (
+    <article className="page detail">
+      <a href="#/" className="back">返回列表</a>
+      <header>
+        <p>{u.name} {u.year} 年度{p.term && <>，<Ja>{p.term}日程</Ja></>}</p>
+        <h1><Ja>{p.faculty}</Ja> <span className="route">{p.route}</span></h1>
+        <p><Ja>{p.departments.join('、')}</Ja></p>
+        <button type="button" className="primary" aria-pressed={picked} onClick={togglePick}>{picked ? '从日程移除' : '加入日程'}</button>
+      </header>
+
+      {result && (
+        <section className={`verdict ${result.status}`}>
+          <h2>{result.status === 'eligible' ? '你的条件都符合' : result.status === 'confirm' ? `有 ${result.reasons.length} 项需确认` : '现在还报不了'}</h2>
+          {result.reasons.length > 0 && (
+            <ul>{result.reasons.map((r) => <li key={r.text}>{r.kind === 'confirm' ? '需确认：' : r.field === 'eligibility' ? '不符：' : '差：'}{r.text}</li>)}</ul>
+          )}
+        </section>
+      )}
+
+      {f.eju && (
+        <Part title="EJU 科目" facts={[f.eju, c.eju_submission]} university={u}>
+          <ul className="needs-list">
+            {f.eju.value.required.map((r) => <li key={r.subject}><Ja>{subjectLabel(r)}</Ja>{mark(r)}</li>)}
+            {f.eju.value.choose?.map((g, i) => (
+              <li key={i} className="group">
+                <span>下面选 {g.n} 科</span>
+                <ul>{g.from.map((r) => <li key={r.subject}><Ja>{subjectLabel(r)}</Ja>{mark(r)}</li>)}</ul>
+              </li>
+            ))}
+          </ul>
+          <p>
+            可以用{f.eju.value.sessions.map(sessionLabel).join('、')}的成绩
+            {c.eju_submission && `，只能交 ${c.eju_submission.value.sessions_submittable} 回`}。出题语言：{f.eju.value.language.map((l) => (l === 'ja' ? '日语' : '英语')).join('或')}。
+          </p>
+        </Part>
+      )}
+
+      {english && (
+        <Part title="英语" facts={[f.english, english.not_required ? undefined : c.english_submission]} university={u}>
+          {english.not_required ? <p>不要求英语成绩。</p> : (
+            <>
+              <p>下面任选一种：</p>
+              <dl className="thresholds">
+                {english.any_of?.map((o) => (
+                  <div key={o.test + (o.taken_on_or_after ?? '')}>
+                    <dt>{o.test}{whenTaken(o) && <small>{whenTaken(o)}</small>}</dt>
+                    <dd>{o.min == null ? '没有最低分，但必须提交' : <><b className="num">{o.min}</b> 分以上</>}</dd>
+                  </div>
+                ))}
+              </dl>
+              {english.valid_from && english.valid_to && <p>{cn(english.valid_from)}到{cn(english.valid_to)}之间考的才有效。</p>}
+              <EnglishSubmission rules={c.english_submission?.value} tests={english.any_of?.map((o) => o.test) ?? []} />
+            </>
+          )}
+        </Part>
+      )}
+
+      {f.screening_method && (
+        <Part title="怎么选拔" facts={[f.screening_method]} university={u}>
+          <p>
+            <Ja>{f.screening_method.value.stage1}</Ja>
+            {f.screening_method.value.stage2.length > 0 && <>，合格后参加 <Ja>{f.screening_method.value.stage2.join('、')}</Ja></>}。
+          </p>
+        </Part>
+      )}
+
+      <section className="part">
+        <h2>日程</h2>
+        <Timeline units={[unit]} residence={profile.residence} showNames={false} foldPast={false} />
+      </section>
+
+      {capacity && (
+        <Part title="招生人数" facts={[f.capacity]} university={u}>
+          <p>{capacity}。</p>
+          {byDepartment && (
+            <dl className="money">{Object.entries(byDepartment).map(([d, n]) => <div key={d}><dt><Ja>{d}</Ja></dt><dd><b className="num">{n}</b> 人</dd></div>)}</dl>
+          )}
+        </Part>
+      )}
+
+      {(f.fee || f.tuition) && (
+        <Part title="要花多少钱" facts={[f.fee, f.tuition]} university={u}>
+          <dl className="money">
+            {f.fee && <div><dt>检定料<small>另加手续费 {yen(f.fee.value.handling_fee_jpy ?? 0)}</small></dt><dd>{yen(f.fee.value.amount_jpy)}</dd></div>}
+            {f.tuition?.value.tiers.map((t) => (
+              <div key={t.first_year_total} className="tier">
+                <dt>首年学费合计{t.departments?.length ? <small lang="ja">{t.departments.join('、')}</small> : null}
+                  <small>入学手续时交 {yen(t.at_enrollment)}，秋学期交 {yen(t.autumn)}</small></dt>
+                <dd>{yen(t.first_year_total)}</dd>
+              </div>
+            ))}
+          </dl>
+        </Part>
+      )}
+
+      {documents && (
+        <Part title="要交的材料" facts={[c.required_documents]} university={u}>
+          <ul className="plain-list" lang="ja">{documents.map((d) => <li key={d.name}>{d.name}</li>)}</ul>
+        </Part>
+      )}
+
+      <Part title="出愿资格" facts={[c.eligibility, f.eligibility]} university={u}>
+        <ul className="plain-list">
+          {c.eligibility?.value.items.map((x) => <li key={x}>{x}</li>)}
+          {f.eligibility && f.eligibility.value.period && (
+            <li>
+              <b>{cn(f.eligibility.value.period[0])}到{cn(f.eligibility.value.period[1])}之间，
+              {f.eligibility.value.japan_residence_registration === 'must_not_have' ? '没有在日本登记过住民票' : '在日本有住民票'}</b>
+            </li>
+          )}
+        </ul>
+      </Part>
+
+      {f.study_campus?.status === 'missing' && (
+        <p className="hint">募集要项没有写入学后在哪个校区上课，考试会场不一定就是上课的校区。请看大学官网。</p>
+      )}
+    </article>
+  )
+}
+
+const cn = (iso: string) => {
+  const { y, m, d } = day(iso)
+  return `${y} 年 ${m} 月 ${d} 日`
+}
+
+const whenTaken = (o: EnglishOption) =>
+  o.taken_on_or_before ? `${cn(o.taken_on_or_before)}以前考的`
+    : o.taken_on_or_after ? `${cn(o.taken_on_or_after)}以后考的` : null
+
+function EnglishSubmission({ rules, tests }: { rules?: Record<string, string | boolean>; tests: string[] }) {
+  if (!rules) return null
+  const lines = [
+    tests.includes('TOEFL iBT') && rules.toefl_institution_code && `TOEFL 要从 ETS 直接送分，学校代码 ${rules.toefl_institution_code}`,
+    tests.includes('TOEFL iBT') && rules.toefl_mybest_accepted === false && 'TOEFL 只看单次成绩，不认 MyBest',
+    tests.includes('TOEIC L&R') && rules.toeic_ip_accepted === false && 'TOEIC 的 IP 考试（团体考）不行',
+    tests.includes('TOEIC L&R') && rules.toeic_digital_certificate_accepted === false && 'TOEIC 要交纸质原件，电子版不行',
+    tests.includes('IELTS') && rules.ielts_module && `IELTS 要 ${rules.ielts_module} 类`,
+    tests.includes('IELTS') && rules.ielts_one_skill_retake_accepted === false && 'IELTS 单科重考成绩不行',
+  ].filter(Boolean)
+  return <ul className="plain-list">{lines.map((l) => <li key={String(l)}>{l}</li>)}</ul>
+}

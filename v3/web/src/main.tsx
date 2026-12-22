@@ -1,0 +1,65 @@
+import '@fontsource/barlow-condensed/latin-500.css'
+import '@fontsource/barlow-condensed/latin-600.css'
+import { StrictMode, useEffect } from 'react'
+import { createRoot } from 'react-dom/client'
+import { Compare } from './Compare'
+import { Detail } from './Detail'
+import { Home } from './Home'
+import { Schedule } from './Schedule'
+import { EMPTY_PROFILE, usePublished, useRoute, useStored } from './store'
+import './styles.css'
+import type { Profile, Unit } from './types'
+
+function App() {
+  const { data, failed } = usePublished()
+  const route = useRoute()
+  const [profile, setProfile] = useStored<Profile>('admissions.profile', EMPTY_PROFILE)
+  const [picked, setPicked] = useStored<string[]>('admissions.picked', [])
+  useEffect(() => {
+    // The braces matter: scrollTo returns a promise in recent browsers, and React would call it as a cleanup.
+    scrollTo(0, 0)
+  }, [route])
+
+  if (failed) return <main className="page"><h1>数据没有加载出来</h1><p>检查网络后刷新页面。</p></main>
+  if (!data) return <main className="page" aria-busy="true"><p>正在加载…</p></main>
+
+  const units: Unit[] = data.universities.flatMap((university) => university.programs.map((program) => ({ program, university })))
+  const chosen = units.filter((u) => picked.includes(u.program.id))
+  const togglePick = (id: string) => setPicked(picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id])
+  const detail = route.startsWith('p/') && units.find((u) => u.program.id === route.slice(2))
+
+  let page
+  if (!units.length) page = <div className="page"><h1>还没有可以显示的学校</h1><p>数据正在人工核对，核对完一个学部就会出现在这里。</p></div>
+  else if (detail) {
+    page = <Detail unit={detail} units={units} profile={profile} trustDrafts={data.preview}
+      picked={picked.includes(detail.program.id)} togglePick={() => togglePick(detail.program.id)} />
+  } else if (route === 'schedule') page = <Schedule units={chosen} profile={profile} />
+  else if (route === 'compare') page = <Compare units={chosen} all={units} />
+  else page = <Home {...{ units, profile, setProfile, picked, togglePick }} trustDrafts={data.preview} />
+
+  const tab = route === 'schedule' || route === 'compare' ? route : ''
+  return (
+    <>
+      {data.preview && <p className="preview">预览：内容由 AI 整理，还没有人工核对，不能用来报考</p>}
+      <header className="site">
+        <a href="#/" className="brand">出愿手帐</a>
+        <nav aria-label="主要">
+          {[['', '学部'], ['schedule', '日程'], ['compare', '比较']].map(([to, label]) => (
+            <a key={to} href={`#/${to}`} aria-current={tab === to ? 'page' : undefined}>
+              {label}{to === 'schedule' && chosen.length > 0 && <span className="count">{chosen.length}</span>}
+            </a>
+          ))}
+        </nav>
+      </header>
+      <main>{page}</main>
+      <footer>
+        <p>「能报」只表示按这里的数据，你的条件满足要求，不保证资格。出愿前请以募集要项原文为准。</p>
+        {data.universities.map((u) => (
+          <a key={u.id + u.year} href={u.document.url} target="_blank" rel="noreferrer">{u.name} {u.year} 年度募集要项（PDF）</a>
+        ))}
+      </footer>
+    </>
+  )
+}
+
+createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>)
