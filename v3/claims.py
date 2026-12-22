@@ -28,8 +28,14 @@ def eju(v: dict) -> Iterator[tuple[str, Any]]:
     yield "eju.required", [subject_code(s) for s in v["required"]]
     for i, c in enumerate(v.get("choose", [])):
         yield f"eju.choose[{i}]", {"n": c["n"], "from": [subject_code(s) for s in c["from"]]}
+    for i, option in enumerate(v.get("one_of", [])):
+        yield f"eju.one_of[{i}]", [subject_code(s) for s in option]
+    for key in ("combined_min", "or_jlpt"):
+        if v.get(key):
+            yield f"eju.{key}", v[key]
     yield "eju.sessions", v["sessions"]
-    yield "eju.language", v["language"]
+    if v.get("language"):
+        yield "eju.language", v["language"]
 
 
 def english(v: dict) -> Iterator[tuple[str, Any]]:
@@ -37,12 +43,16 @@ def english(v: dict) -> Iterator[tuple[str, Any]]:
     for o in v.get("any_of", []):
         when = (f"<={o['taken_on_or_before']}" if o.get("taken_on_or_before")
                 else f">={o['taken_on_or_after']}" if o.get("taken_on_or_after") else "any")
-        yield f"english.min[{o['test']}|{when}]", o["min"]
+        yield f"english.min[{o['test']}|{when}]", o.get("min")
+        if o.get("also"):
+            yield f"english.also[{o['test']}]", o["also"]
     if v.get("valid_from"):
-        yield "english.valid_period", [v["valid_from"], v["valid_to"]]
+        yield "english.valid_period", [v["valid_from"], v.get("valid_to")]
 
 
 def tuition(v: dict) -> Iterator[tuple[str, Any]]:
+    if v.get("reference_year"):
+        yield "tuition.reference_year", v["reference_year"]
     for t in v["tiers"]:
         who = f"[{'+'.join(t['departments'])}]" if t.get("departments") else ""
         for key in ("at_enrollment", "first_year_total"):
@@ -71,7 +81,9 @@ def eligibility(v: dict) -> Iterator[tuple[str, Any]]:
 
 def combination(v: dict) -> Iterator[tuple[str, Any]]:
     yield "combine.multiple_departments_same_faculty", v["same_faculty_departments"]
-    for r in v["routes"]:
+    if "other_faculties" in v:
+        yield "combine.other_faculties", v["other_faculties"]
+    for r in v.get("routes", []):
         yield f"combine[{'+'.join(r['programs'])}]", r["allowed"]
 
 
@@ -85,7 +97,7 @@ FACTS = {
     "eju_submission": flat("eju"), "english_submission": flat("english_submission"), "payment": flat("payment"),
     "enrollment_payment": flat("enrollment"),
     "result_notice": flat("result"),
-    "fee": lambda v: [("fee.amount_jpy", v["amount_jpy"]), ("fee.handling_jpy", v["handling_fee_jpy"])],
+    "fee": lambda v: [(f"fee.{k.replace('handling_fee', 'handling')}", x) for k, x in v.items()],
     "required_documents": lambda v: [("required_documents", [d["name"] for d in v["items"]])],
 }
 

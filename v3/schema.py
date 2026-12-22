@@ -20,10 +20,11 @@ COMMON_FIELDS = (
 )
 EVENT_KINDS = Literal[
     "eligibility_precheck", "mypage_open", "overseas_contact", "application", "fee_payment", "admission_ticket",
-    "stage1_result", "exam", "result", "enrollment", "refund_request",
+    "documents_due", "stage1_result", "stage2_application", "exam", "result", "enrollment", "refund_request",
 ]
 # Order that must hold inside one program.
-EVENT_ORDER = ["eligibility_precheck", "application", "stage1_result", "exam", "result"]
+EVENT_ORDER = ["eligibility_precheck", "application", "documents_due", "stage1_result", "stage2_application", "exam",
+               "result"]
 MailRule = Literal["hikkyaku", "keshiin", "not_allowed", "unknown"]
 Subject = Literal["japanese", "general", "math", "physics", "chemistry", "biology"]
 
@@ -36,7 +37,7 @@ class SubjectReq(Strict):
     subject: Subject
     course: Optional[list[Literal[1, 2]]] = None
     min: Optional[float] = None
-    excludes_writing: Optional[bool] = None
+    excludes_writing: Optional[bool] = None  # japanese only. False: the minimum counts the 50 writing points
 
 
 class Choose(Strict):
@@ -44,11 +45,29 @@ class Choose(Strict):
     from_: list[SubjectReq] = PydField(alias="from")
 
 
+class CombinedMin(Strict):
+    """A minimum for a sum: every required subject plus the best `choose` subject."""
+
+    min: float
+    includes_writing: bool = False
+
+
+class JlptInstead(Strict):
+    """JLPT may be submitted in place of EJU."""
+
+    level: Literal["N1", "N2"]
+    passed: bool  # False: sitting the test is enough
+    taken_from: Optional[str] = None
+
+
 class Eju(Strict):
     sessions: list[str]
-    language: list[Literal["ja", "en"]]
+    language: Optional[list[Literal["ja", "en"]]] = None  # None: the source does not say
     required: list[SubjectReq]
     choose: list[Choose] = []
+    one_of: list[list[SubjectReq]] = []  # complete one of these sets, on top of `required`
+    combined_min: Optional[CombinedMin] = None
+    or_jlpt: Optional[JlptInstead] = None
 
 
 class EnglishOption(Strict):
@@ -57,6 +76,7 @@ class EnglishOption(Strict):
     taken_on_or_before: Optional[date] = None
     taken_on_or_after: Optional[date] = None
     submission_required: bool = False
+    also: Optional[str] = None  # something else that must come with this test
 
     @model_validator(mode="after")
     def no_minimum_must_be_explicit(self):
@@ -79,7 +99,8 @@ class English(Strict):
 
 
 class Capacity(Strict):
-    total: int
+    total: Optional[int]  # None: the source only says 若干名
+    approximate: bool = False
     shared_with: list[str] = []
     by_department: Optional[dict[str, int]] = None
 
@@ -105,17 +126,25 @@ class TuitionTier(Strict):
 
 
 class Tuition(Strict):
+    reference_year: Optional[int] = None  # set when the source prints an earlier year's fees as a guide
     tiers: list[TuitionTier]
 
 
 class Fee(Strict):
     amount_jpy: int
-    handling_fee_jpy: int = 0
+    handling_fee_jpy: Optional[int] = 0  # None: charged, but the amount is not printed
+    stage2_amount_jpy: Optional[int] = None  # paid only after passing the first stage
 
 
 class Residence(Strict):
     japan_residence_registration: Literal["must_not_have", "must_have"]
     period: Optional[tuple[date, date]] = None
+
+
+class Combination(Strict):
+    same_faculty_departments: bool
+    other_faculties: bool = True
+    routes: list[dict[str, Any]] = []
 
 
 class Screening(Strict):
@@ -125,7 +154,7 @@ class Screening(Strict):
 
 TYPED = {
     "eju": Eju, "english": English, "capacity": Capacity, "tuition": Tuition, "fee": Fee,
-    "screening_method": Screening,
+    "screening_method": Screening, "combination_rules": Combination,
 }
 
 

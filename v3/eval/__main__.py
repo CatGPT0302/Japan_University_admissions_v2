@@ -21,6 +21,8 @@ HERE = Path(__file__).parent
 
 
 def read_claims(path: Path) -> list[dict]:
+    if not path.exists():  # nothing reviewed yet; --sync creates the file
+        return []
     return [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
 
 
