@@ -7,24 +7,46 @@
 
 ```bash
 pip install -r v3/requirements.txt
-
-python -m v3.images 要项.pdf                     # PDF 转页面图像（存在 v3/local，不提交）
-python -m v3.ingest v3/data/meiji_2027.json      # 检查并入库，全部是草稿。每所大学运行一次
-python -m v3.review                              # 对照原文逐格确认
-python -m v3.eval --sync --save "说明"           # 复审结果写进标准答案，算准确率
-python -m v3.publish                             # 导出已确认的数据给学生端
+(cd v3/web && npm install && npm run build)
+ADMIN_PASSWORD=自己定一个 python -m v3.server
 ```
 
-学生端：
+打开 <http://127.0.0.1:8000> 是学生端，<http://127.0.0.1:8000/#/desk> 是审核台。第一次启动会把 `v3/data/` 里的数据全部作为草稿入库。
+
+或者用 Docker（在仓库根目录）：
 
 ```bash
-cd v3/web && npm install
-python -m v3.publish --preview   # 在仓库根目录运行；想看草稿时用
-npm run dev                      # 有 preview.json 就显示草稿，页面会标「未复审」
-npm run build                    # 正式版，只读 published.json
+docker build -f v3/Dockerfile -t admissions .
+docker run -p 8000:8000 -v admissions:/data -e ADMIN_PASSWORD=自己定一个 admissions
 ```
 
-测试：`python -m pytest v3/tests`，`cd v3/web && npm test`。
+`/data` 里有数据库、PDF 和页面图像，要挂持久卷，不然重启后复审结果会丢。公网上要放在 HTTPS 后面。
+
+| 环境变量 | 作用 |
+|---|---|
+| `ADMIN_PASSWORD` | 审核台密码。不设就每次启动随机生成，打印在终端里 |
+| `V3_LOCAL` | 数据库、PDF 和图像的位置，默认 `v3/local` |
+| `HOST` `PORT` | 默认 `127.0.0.1:8000` |
+| `LLM_BASE_URL` `LLM_API_KEY` `LLM_MODEL` | 可选。任何提供 OpenAI 兼容接口、能看图的模型都行，用来自动抽取新学校 |
+
+## 日常流程
+
+1. **审**：审核台选一所大学，先点「下载原文图像」，然后逐格对照。电脑上 `Enter` 确认、`e` 修改、`i` 问大学、`s` 跳过、`u` 撤销。
+2. **发布**：点「发布已审完的」，学生端立刻更新。没审完的单位会留下。
+3. **加学校**：在审核台上传 PDF 让模型读；或者自己按 `v3/prompts/extract.md` 写成 JSON，用 `python -m v3.ingest` 入库。
+
+在手机的预览页上审的结果：导出后在审核台导入，或者 `python -m v3.review --import 文件.json`。
+
+命令行工具都还在，和网页共用同一个数据库：
+
+```bash
+python -m v3.ingest v3/data/meiji_2027.json      # 检查并入库
+python -m v3.review --university hosei           # 在终端里复审
+python -m v3.eval --sync --save "说明"           # 复审结果写进标准答案，算准确率
+python -m v3.publish --preview                   # 给本地预览用：包含草稿，页面会标出来
+```
+
+开发：`python -m v3.server` 加上 `cd v3/web && npm run dev`。测试：`python -m pytest v3/tests`，`cd v3/web && npm test`。
 
 ## 现状（2026-12-22）
 
