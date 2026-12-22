@@ -1,9 +1,9 @@
 import type { ReactNode } from 'react'
-import { capacityText, day, isProfileEmpty, routeOf, yen } from './format'
-import { checkSubject, jlptLabel, match, sessionLabel, subjectLabel, sumLabel } from './match'
+import { capacityText, day, isProfileEmpty, keyDay, routeOf, yen } from './format'
+import { checkSubject, dayOf, examOf, jlptLabel, match, sessionLabel, subjectLabel, sumLabel } from './match'
 import { Ja, Source } from './parts'
 import { Timeline } from './Schedule'
-import type { EnglishOption, Fact, Profile, SubjectReq, Unit, University } from './types'
+import type { AdmissionEvent, EnglishOption, Fact, Profile, Program, SubjectReq, Unit, University } from './types'
 
 function Part({ title, facts, university, children }: {
   title: string
@@ -56,6 +56,8 @@ export function Detail({ unit, units, profile, picked, togglePick, trustDrafts }
         <p><Ja>{p.departments.join('、')}</Ja></p>
         <button type="button" className="primary" aria-pressed={picked} onClick={togglePick}>{picked ? '从日程移除' : '加入日程'}</button>
       </header>
+
+      <KeyDates events={p.events} fee={f.fee?.value} />
 
       {result && (
         <section className={`verdict card pad ${result.status}`}>
@@ -191,6 +193,26 @@ export function Detail({ unit, units, profile, picked, togglePick, trustDrafts }
         <p className="hint">募集要项没有写入学后在哪个校区上课，考试会场不一定就是上课的校区。请看大学官网。</p>
       )}
     </article>
+  )
+}
+
+/** The four things students look for first. */
+function KeyDates({ events, fee }: { events: AdmissionEvent[]; fee?: { amount_jpy: number; stage2_amount_jpy?: number | null } }) {
+  const find = (kind: string) => events.find((e) => e.kind === kind)
+  const due = find('documents_due') ?? find('application')
+  const exam = examOf({ events } as Program)
+  const result = find('result')
+  const cell = (label: string, iso?: string, none = '没写') => {
+    const d = iso ? day(iso) : null
+    return <div><dt>{label}</dt><dd>{d ? <><b className="num">{d.md}</b> 周{d.week}</> : none}</dd></div>
+  }
+  return (
+    <dl className="key card">
+      {cell(find('documents_due') ? '材料截止' : '出愿截止', due && keyDay(due))}
+      {cell('考试', exam && dayOf(exam), '不用考')}
+      {cell('放榜', result?.starts_at ?? result?.ends_at ?? undefined)}
+      {fee && <div><dt>检定料</dt><dd><b className="num">{((fee.amount_jpy + (fee.stage2_amount_jpy ?? 0)) / 10000).toFixed(1).replace(/\.0$/, '')}</b> 万日元</dd></div>}
+    </dl>
   )
 }
 

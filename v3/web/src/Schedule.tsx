@@ -1,5 +1,6 @@
 import { day, daysUntil, hasDeadline, KIND, keyDay, mailRule, time, todayInJapan } from './format'
 import { clashes } from './match'
+import { Overview } from './Overview'
 import { Ja, RULE_TEXT, Source, Stamp } from './parts'
 import type { AdmissionEvent, Profile, Unit } from './types'
 
@@ -126,6 +127,7 @@ export function Schedule({ units, profile }: { units: Unit[]; profile: Profile }
           {problems.map((c) => <p key={c.text} className="clash">{c.text}</p>)}
         </div>
       )}
+      <Overview units={units} />
       <Timeline units={units} residence={profile.residence} showNames={units.length > 1} foldPast />
     </div>
   )

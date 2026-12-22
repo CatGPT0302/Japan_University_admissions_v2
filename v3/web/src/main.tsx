@@ -23,7 +23,7 @@ function App() {
   const [picked, setPicked] = useStored<string[]>('admissions.picked', [])
   useEffect(() => {
     // The braces matter: scrollTo returns a promise in recent browsers, and React would call it as a cleanup.
-    scrollTo(0, route ? 0 : listScroll)
+    scrollTo({ top: route ? 0 : listScroll, behavior: 'instant' }) // smooth scrolling is for jumps inside a page
     if (route) return
     const remember = () => { listScroll = scrollY }
     addEventListener('scroll', remember, { passive: true })

@@ -197,8 +197,21 @@ input[aria-invalid='true'] { border-color: var(--shu); }
 .schools .num { font-weight: 500; font-size: 14px; margin-left: 6px; opacity: .72; }
 .season { font-size: 13px; color: var(--ink-soft); margin-top: 4px; }
 
+.search { position: relative; display: block; margin-bottom: 12px; }
+.search svg { position: absolute; z-index: 1; left: 15px; top: 14px; width: 20px; fill: none; stroke: var(--ink-soft); stroke-width: 1.8; stroke-linecap: round; pointer-events: none; }
+.search input { margin: 0; min-height: 48px; padding-left: 44px; border-radius: 24px; border-color: transparent; box-shadow: inset 0 1px 0 var(--rim-low), 0 0 0 1px var(--line); -webkit-appearance: none; appearance: none; }
+
+/* The exam days, always one tap away */
+.dates { position: sticky; top: 8px; z-index: 4; border-radius: 26px; margin-top: 16px; }
+.dates > div { position: relative; display: flex; gap: 2px; overflow-x: auto; padding: 4px; border-radius: inherit; scrollbar-width: none; }
+.dates > div::-webkit-scrollbar { display: none; }
+.dates button { flex: 1 0 auto; min-width: 58px; min-height: 46px; padding: 4px 9px 5px; border: 0; border-radius: 22px; background: none; line-height: 1.2; color: var(--ink-soft); }
+.dates b { display: block; font-size: 17px; letter-spacing: -.02em; }
+.dates small { font-size: 11.5px; }
+.dates [aria-current] { background: var(--card); color: var(--ink); box-shadow: inset 0 1px 0 var(--rim), 0 3px 10px -4px rgb(20 60 50 / .4), 0 0 0 .5px var(--edge); }
+
 /* Results by exam day */
-.exam-day { margin-top: 26px; }
+.exam-day { margin-top: 26px; scroll-margin-top: 78px; }
 .exam-day > h3 { display: flex; align-items: baseline; gap: 10px; padding: 0 4px 8px; }
 .big-date { font-size: 32px; line-height: 1.1; letter-spacing: -.035em; }
 .week { font-size: 14px; font-weight: 400; color: var(--ink-soft); }
@@ -213,6 +226,12 @@ h4 + .row { border-top: 0; padding-top: 4px; }
 .faculty { font-weight: 700; font-size: 17px; line-height: 1.45; }
 .route { font-weight: 400; color: var(--ink-soft); white-space: nowrap; }
 .departments { font-size: 14px; color: var(--ink-soft); line-height: 1.5; display: block; }
+.row.first { padding-bottom: 10px; }
+.row.next { margin-left: 14px; border-top-style: dashed; }
+.row.next .faculty { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.row.first .departments, .row.next .departments { color: var(--ink); font-size: 15px; }
+.row.first .departments, .row.first .meta, .row.first .needs { margin-left: 14px; }
+.row .meta { color: var(--ink-soft); }
 .meta { font-size: 14px; display: flex; flex-wrap: wrap; column-gap: 14px; margin-top: 3px; }
 .pick { position: absolute; top: 10px; right: -4px; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: var(--well); box-shadow: inset 0 1px 0 var(--rim), 0 0 0 1px var(--line); color: var(--pine); }
 h4 + .row .pick { top: -14px; }
@@ -229,6 +248,30 @@ h4 + .row .pick { top: -14px; }
 .school { display: block; font-size: 13px; font-weight: 700; color: var(--pine); }
 .reasons { font-size: 14px; margin-top: 4px; }
 .reasons span { color: var(--shu); font-weight: 700; }
+
+/* Every chosen program on one axis */
+.overview { margin: 18px 0 0; padding: 12px 18px 14px; }
+.axis { position: relative; height: 20px; font-size: 12px; color: var(--ink-soft); }
+.axis span { position: absolute; }
+.lanes { position: relative; }
+.overview i { position: absolute; font-style: normal; }
+.overview .month { top: 0; bottom: 0; width: 1px; background: var(--line); }
+.lane { display: block; padding: 7px 0 8px; color: inherit; text-decoration: none; }
+.lane-name { position: relative; font-size: 13px; line-height: 1.3; }
+.track { position: relative; display: block; height: 14px; margin-top: 5px; }
+.track i { top: 4px; height: 6px; border-radius: 3px; }
+.overview .e-application, .overview .e-documents_due, .overview .e-stage2_application { background: color-mix(in srgb, var(--pine) 58%, transparent); }
+.overview .e-enrollment { background: color-mix(in srgb, var(--ink) 20%, transparent); }
+.overview .e-exam, .overview .e-result { top: 0; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; background: var(--pine); box-shadow: 0 0 0 2px var(--solid); }
+.overview .e-result { background: var(--solid); border: 3px solid var(--pine); }
+.overview .e-exam.same { background: var(--shu); }
+.overview .today { top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--shu); border-radius: 1px; }
+.overview .today b { position: absolute; bottom: -17px; left: 50%; translate: -50% 0; font-size: 11px; color: var(--shu); white-space: nowrap; }
+.overview figcaption { display: flex; flex-wrap: wrap; gap: 2px 16px; margin-top: 24px; font-size: 13px; color: var(--ink-soft); }
+.overview figcaption i[class] { position: static; display: inline-block; width: 14px; height: 6px; border-radius: 3px; margin: 0 6px 0 0; vertical-align: 2px; }
+.overview figcaption i.e-exam, .overview figcaption i.e-result { width: 12px; height: 12px; border-radius: 50%; vertical-align: -1px; }
+
+.side .overview { display: none; }
 
 /* Timeline */
 .timeline { margin-top: 16px; padding: 4px 18px; }
@@ -269,7 +312,11 @@ h4 + .row .pick { top: -14px; }
 .back { display: inline-block; padding: 4px 4px 14px; }
 .detail > header { display: grid; gap: 4px; justify-items: start; padding: 0 4px; }
 .detail > header .primary { margin-top: 14px; }
-.verdict { margin-top: 22px; }
+.key { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 14px 12px; margin-top: 20px; padding: 14px 18px 15px; }
+.key dt { font-size: 13px; color: var(--ink-soft); }
+.key dd { max-width: none; text-align: left; font-size: 14px; white-space: nowrap; }
+.key .num { font-size: 27px; line-height: 1.2; letter-spacing: -.035em; }
+.verdict { margin-top: 14px; }
 .verdict.eligible h2 { color: var(--ok); }
 .verdict.confirm h2 { color: var(--caution); }
 .verdict.ineligible h2 { color: var(--shu); }
@@ -343,12 +390,17 @@ input::-webkit-date-and-time-value { text-align: left; }
   .you.card { padding: 22px 24px; }
   .you.editing { padding: 26px 24px 4px; }
   .results { padding: 0 0 56px; }
+  .side { position: sticky; top: 20px; }
+  .side:has(.editing) { position: static; }
+  .side .overview { display: block; }
   .schools { flex-wrap: wrap; margin-inline: 0; padding-inline: 0; }
   .form-actions { background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; padding: 0; }
   .form-actions::after { content: none; }
   .page { padding-top: 32px; }
 }
 @media (prefers-reduced-motion: no-preference) {
+  html { scroll-behavior: smooth; }
+  .dates button { transition: background-color .2s, color .2s; }
   .tabs::before { transition: transform .42s cubic-bezier(.3, 1.35, .5, 1); }
   .pick, .choices button, .schools button { transition: background-color .15s, color .15s, scale .2s; }
   .pick:active, .choices button:active, .schools button:active, .primary:active { scale: .95; }
