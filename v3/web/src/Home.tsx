@@ -37,6 +37,8 @@ export function Home({ units, profile, setProfile, picked, togglePick, trustDraf
   }
   const days = [...groups.keys()].sort()
   const problems = clashes(units.filter((u) => picked.includes(u.program.id)))
+  // A warning sits under the program that was added last: that is where the student is looking.
+  const lastPicked = (ids: string[]) => picked.filter((id) => ids.includes(id)).at(-1)
 
   return (
     <div className="home">
@@ -65,10 +67,8 @@ export function Home({ units, profile, setProfile, picked, togglePick, trustDraf
           <ExamDay key={key} date={key}>
             {groups.get(key)!.map(({ unit, result }) => (
               <Row key={unit.program.id} unit={unit} units={units} result={result} picked={picked.includes(unit.program.id)}
-                onPick={() => togglePick(unit.program.id)} />
-            ))}
-            {problems.filter((c) => groups.get(key)!.some((j) => j.unit.program.id === c.ids[0])).map((c) => (
-              <p key={c.text} className="clash" role="status">{c.text}</p>
+                onPick={() => togglePick(unit.program.id)}
+                warnings={problems.filter((c) => lastPicked(c.ids) === unit.program.id).map((c) => c.text)} />
             ))}
           </ExamDay>
         ))}
@@ -142,12 +142,13 @@ export function Name({ unit: { program: p } }: { unit: Unit }) {
   )
 }
 
-function Row({ unit, units, result, picked, onPick }: {
+function Row({ unit, units, result, picked, onPick, warnings }: {
   unit: Unit
   units: Unit[]
   result: Match | null
   picked: boolean
   onPick: () => void
+  warnings: string[]
 }) {
   const p = unit.program
   const exam = examOf(p)
@@ -160,7 +161,7 @@ function Row({ unit, units, result, picked, onPick }: {
         <span className="meta">
           {stage2.length > 0 && <span><Ja>{stage2.join('＋')}</Ja>{exam?.venue && !stage2.join().includes(exam.venue) && <>，<Ja>{exam.venue}</Ja></>}</span>}
           {capacity && <span>{capacity}</span>}
-          {p.facts.tuition && <span>首年学费 {tuitionRange(p.facts.tuition.value.tiers)}</span>}
+          {p.facts.tuition && <span>首年 {tuitionRange(p.facts.tuition.value.tiers)}</span>}
         </span>
         {result?.reasons.map((r) => <span key={r.text} className="needs">{r.text}</span>)}
       </a>
@@ -168,6 +169,7 @@ function Row({ unit, units, result, picked, onPick }: {
         aria-label={`${picked ? '从日程移除' : '加入日程'}：${p.faculty} ${p.departments.join('、')} ${p.route}`}>
         {picked ? '已加入' : '加入日程'}
       </button>
+      {warnings.map((w) => <p key={w} className="clash" role="status">{w}</p>)}
     </article>
   )
 }

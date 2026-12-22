@@ -43,7 +43,7 @@ function App() {
       {data.preview && <p className="preview">预览：内容由 AI 整理，还没有人工核对，不能用来报考</p>}
       <header className="site">
         <a href="#/" className="brand">出愿手帐</a>
-        <nav aria-label="主要">
+        <nav className="tabs" aria-label="主要">
           {[['', '学部'], ['schedule', '日程'], ['compare', '比较']].map(([to, label]) => (
             <a key={to} href={`#/${to}`} aria-current={tab === to ? 'page' : undefined}>
               {label}{to === 'schedule' && chosen.length > 0 && <span className="count">{chosen.length}</span>}

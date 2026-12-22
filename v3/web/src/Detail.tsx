@@ -12,7 +12,7 @@ function Part({ title, facts, university, children }: {
   children: ReactNode
 }) {
   return (
-    <section className="part">
+    <section className="part" id={title}>
       <h2>{title}</h2>
       {children}
       <div className="sources">{facts.map((f, i) => <Source key={i} of={f} university={university} />)}</div>
@@ -64,6 +64,12 @@ export function Detail({ unit, units, profile, picked, togglePick, trustDrafts }
         </section>
       )}
 
+      <nav className="jump" aria-label="本页内容">
+        {[['EJU 科目', '科目'], ['英语', '英语'], ['日程', '日程'], ['要花多少钱', '费用'], ['要交的材料', '材料'], ['出愿资格', '资格']].map(([id, label]) => (
+          <button key={id} type="button" onClick={() => document.getElementById(id)?.scrollIntoView({ block: 'start' })}>{label}</button>
+        ))}
+      </nav>
+
       {f.eju && (
         <Part title="EJU 科目" facts={[f.eju, c.eju_submission]} university={u}>
           <ul className="needs-list">
@@ -111,7 +117,7 @@ export function Detail({ unit, units, profile, picked, togglePick, trustDrafts }
         </Part>
       )}
 
-      <section className="part">
+      <section className="part" id="日程">
         <h2>日程</h2>
         <Timeline units={[unit]} residence={profile.residence} showNames={false} foldPast={false} />
       </section>
