@@ -2,6 +2,7 @@
 /.venv
 /data
 /runtime
+/v3/local
 .DS_Store
 .env
 .env.*
@@ -16,3 +17,6 @@ __pycache__/
 *.db-shm
 *.pdf
 *.log
+/v3/web/public/preview.json
+/v3/web/public/review.json
+/v3/web/dist
